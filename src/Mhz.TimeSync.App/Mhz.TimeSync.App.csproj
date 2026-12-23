@@ -7,9 +7,9 @@
     <ApplicationIcon>Assets\MHZ-TimeSync.ico</ApplicationIcon>
     <AssemblyName>MHZ.TimeSync</AssemblyName>
     <Product>MHZ TimeSync — GPS / NTP / FT8 Clock Sync</Product>
-    <Version>0.7.0</Version>
-    <FileVersion>0.7.0.0</FileVersion>
-    <AssemblyVersion>0.7.0.0</AssemblyVersion>
+    <Version>0.7.1</Version>
+    <FileVersion>0.7.1.0</FileVersion>
+    <AssemblyVersion>0.7.1.0</AssemblyVersion>
     <Authors>HS9XKG</Authors>
     <Company>MHZ</Company>
     <Copyright>Copyright © 2026 HS9XKG. All rights reserved.</Copyright>

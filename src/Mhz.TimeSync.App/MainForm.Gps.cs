@@ -75,30 +75,48 @@ public sealed partial class MainForm
             gpsError = ex.Message;
         }
     }
+    // Polls instead of blocking in ReadLine: on some PCs Windows aborts the pending read
+    // ("The I/O operation has been aborted") although the port itself keeps working.
     private void ReadGps(SerialPort port)
     {
-        try
+        var buffer = new System.Text.StringBuilder();
+        int failures = 0;
+        bool announced = false;
+        while (serial == port && port.IsOpen)
         {
-            while (port.IsOpen)
+            try
             {
-                string text = port.ReadLine();
+                if (port.BytesToRead == 0) { Thread.Sleep(5); continue; }
+                buffer.Append(port.ReadExisting());
                 DateTime received = DateTime.UtcNow; long now = Environment.TickCount64;
+                failures = 0;
+                string all = buffer.ToString();
+                int end = all.LastIndexOf('\n');
+                if (end < 0) { if (buffer.Length > 512) buffer.Clear(); continue; }
+                buffer.Remove(0, end + 1);
+                // Only the newest complete line is fresh; older ones waited in the buffer.
+                string text = all[(all.LastIndexOf('\n', Math.Max(0, end - 1), Math.Max(0, end)) + 1)..end];
                 var line = GpsBox.Parse(text);
                 if (line is null) continue;
+                bool first = !announced; announced = true;
                 BeginInvoke(() =>
                 {
+                    if (serial != port) return;
+                    if (first) Log($"GPS box: receiving data ({line.Satellites} satellites).");
                     // A step between reading and handling would poison the sample.
-                    if (serial != port || correcting || now < blockedUntil) return;
+                    if (correcting || now < blockedUntil) return;
                     DetectClockStep();
                     gps.Add(line, text.Length + 1, received, now);
                 });
             }
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or TimeoutException)
-        {
-            if (!IsDisposed && IsHandleCreated)
-                try { BeginInvoke(() => { if (serial == port) { Log($"GPS box disconnected: {ex.Message}"); CloseGps(); lastSerialTry = Environment.TickCount64; } }); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or TimeoutException)
+            {
+                if (serial != port || IsDisposed || !IsHandleCreated) return;
+                if (++failures < 20) { Thread.Sleep(200); continue; }
+                try { BeginInvoke(() => { if (serial == port) { Log($"GPS box disconnected: {ex.GetType().Name}: {ex.Message}"); CloseGps(); lastSerialTry = Environment.TickCount64; } }); }
                 catch (InvalidOperationException) { }
+                return;
+            }
         }
     }
     private async Task ProbeBox()
@@ -132,7 +150,9 @@ public sealed partial class MainForm
         var c = GpsChoice();
         if (c.Ready) return GpsDisagrees(c.Delta) ? $"DISAGREES with NTP by {c.Delta - ntp!.Correction:+0.0;-0.0}s" : $"ready {c.Delta:+0.000;-0.000;0.000}s";
         if (gpsError.Length > 0) return gpsError;
-        return settings.GpsPort == Wifi ? "waiting" : $"waiting for PPS lock (sat {gps.Get(Environment.TickCount64).Satellites})";
+        if (settings.GpsPort == Wifi) return "waiting";
+        var e = gps.Get(Environment.TickCount64);
+        return e.Satellites == 0 && e.Samples == 0 ? $"waiting for data from {settings.GpsPort}" : $"waiting for PPS lock (sat {e.Satellites})";
     }
     // Without WSJT-X status the TX state is unknown, so never auto-step while it is running.
     private static bool DigitalAppRunning()

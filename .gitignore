@@ -7,3 +7,6 @@ artifacts/
 !firmware/bin/
 !firmware/bin/**
 firmware/.pio/
+!firmware-cyd28/bin/
+!firmware-cyd28/bin/**
+firmware-cyd28/.pio/

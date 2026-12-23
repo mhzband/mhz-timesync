@@ -17,6 +17,9 @@ Preferences nv;
 String ap,key,client="-";
 int correction,sat;
 float hdop;
+double lat=0,lon=0;float alt=0;int64_t posAt=0;
+// PPS interval error against the ESP32 crystal, last 60 pulses (microseconds).
+int32_t ppsErr[60];int ppsN=0,ppsHead=0;
 bool online;
 int64_t restartAt,ggaAt;
 uint32_t sent,rejected;
@@ -53,6 +56,10 @@ void parse(char *line){
     tb.ingest(rmcTime(f,n),correction,p,now);
   }else if(n>=9&&!strcmp(f[0]+3,"GGA")){
     sat=atoi(f[7]); hdop=atof(f[8]); ggaAt=now;
+    if(n>=10&&atoi(f[6])>0&&*f[2]&&*f[4]){
+      auto toDeg=[](const char *s){double v=atof(s);int d=int(v/100);return d+(v-d*100)/60;};
+      lat=toDeg(f[2])*(*f[3]=='S'?-1:1);lon=toDeg(f[4])*(*f[5]=='W'?-1:1);alt=atof(f[9]);posAt=now;
+    }
   }
 }
 void receiveGPS(){
@@ -117,6 +124,13 @@ void sendTime(){
   timeLine(line,sizeof(line),1,tb.utc(esp_timer_get_time()),ready,seen);
   gnss.print(line); // reaches a USB-UART bridge on GPIO21; the GPS ignores it
 }
+void trackPPS(Pulse p){
+  static uint32_t seen=0;
+  if(p.id==seen)return;
+  seen=p.id;
+  if(p.interval<990000||p.interval>1010000)return;
+  ppsErr[ppsHead]=int32_t(p.interval-1000000);ppsHead=(ppsHead+1)%60;if(ppsN<60)ppsN++;
+}
 const char *flag(bool x){return x?"true":"false";}
 void status(){
   Pulse p=snapshot();int64_t now=esp_timer_get_time();
@@ -128,12 +142,16 @@ void status(){
     gmtime_r(&sec,&t);strftime(date,sizeof(date),"%Y-%m-%d",&t);
     snprintf(utc,sizeof(utc),"%02d:%02d:%02d.%03d",t.tm_hour,t.tm_min,t.tm_sec,int(us/1000%1000));
   }
-  char json[768];
+  double sum=0;int32_t lo=INT32_MAX,hi=INT32_MIN;
+  for(int i=0;i<ppsN;i++){sum+=ppsErr[i];if(ppsErr[i]<lo)lo=ppsErr[i];if(ppsErr[i]>hi)hi=ppsErr[i];}
+  bool fixed=posAt&&now-posAt<3000000;
+  char json[1024];
   bool fresh=ggaAt&&now-ggaAt<3000000;
-  snprintf(json,sizeof(json),R"({"version":"0.7.1","utc":"%s","date":"%s","gps":%s,"pps":%s,"ntp":%s,"sat":%d,"hdop":"%.1f","ppsCount":%u,"ppsAge":%lld,"rmcAge":%lld,"requests":%u,"rejected":%u,"lastClient":"%s","apIP":"192.168.4.1","apClients":%d,"offset":%d,"heap":%u,"uptime":%lld})",
+  snprintf(json,sizeof(json),R"({"version":"0.8.0","utc":"%s","date":"%s","gps":%s,"pps":%s,"ntp":%s,"sat":%d,"hdop":"%.1f","ppsCount":%u,"ppsAge":%lld,"rmcAge":%lld,"requests":%u,"rejected":%u,"lastClient":"%s","apIP":"192.168.4.1","apClients":%d,"offset":%d,"heap":%u,"uptime":%lld,"fix":%s,"lat":%.5f,"lon":%.5f,"alt":%.0f,"drift":%.1f,"jitter":%ld,"samples":%d,"channel":%d})",
     utc,date,flag(tb.gpsOK(now)),flag(pulseOK(p,now)),flag(ready),fresh?sat:0,fresh?hdop:0,p.id,
     p.id?(now-p.us)/1000:-1LL,tb.last?(now-tb.last)/1000:-1LL,sent,rejected,client.c_str(),
-    int(WiFi.softAPgetStationNum()),correction,ESP.getFreeHeap(),now/1000000);
+    int(WiFi.softAPgetStationNum()),correction,ESP.getFreeHeap(),now/1000000,
+    flag(fixed),fixed?lat:0.0,fixed?lon:0.0,fixed?alt:0.0f,ppsN?sum/ppsN:0.0,long(ppsN?hi-lo:0),ppsN,int(WiFi.channel()));
   web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",json);
 }
 bool auth(){
@@ -185,7 +203,7 @@ void setup(){
   gnss.setRxBufferSize(1024);gnss.begin(9600,SERIAL_8N1,20,21);
   configureGPS();
   pinMode(4,INPUT);attachInterrupt(4,onPulse,RISING);
-  Serial.printf("MHZ GPS TimeSync 0.7.1 AP %s UDP %d offset %+d\n",ap.c_str(),online,correction);
+  Serial.printf("MHZ GPS TimeSync 0.8.0 AP %s UDP %d offset %+d\n",ap.c_str(),online,correction);
 }
 void loop(){
   static int64_t previous=0;
@@ -195,6 +213,7 @@ void loop(){
     tb=Timebase{};while(gnss.available())gnss.read();
   }
   previous=now;receiveGPS();sendTime();
+  trackPPS(snapshot());
   Pulse p=snapshot();now=esp_timer_get_time();
   if(!pulseOK(p,now)||!tb.gpsOK(now))tb.streak=0;
   digitalWrite(BLUE,p.id&&now-p.us<100000);
