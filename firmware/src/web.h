@@ -27,7 +27,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#121c2f;borde
 nav a{flex:1;text-align:center;padding:16px;color:#8b9bb0;text-decoration:none;font-weight:600}nav a.active{color:#19c6f0;box-shadow:inset 0 3px #19c6f0}
 a{color:#19c6f0}svg{width:180px;display:block;margin:12px auto;border-radius:8px}
 </style>
-<header><div class="logo"><b>MHZ</b><i></i></div><small>GPS TimeSync v0.7.0</small></header>
+<header><div class="logo"><b>MHZ</b><i></i></div><small>GPS TimeSync v0.7.1</small></header>
 <main id="status" hidden>
 <div class="card" id="hero"><div id="dot"></div><div id="title">กำลังเชื่อมต่อ</div><div id="hint">รอสักครู่</div></div>
 <div class="card time"><span>เวลาสากล UTC</span><div id="clock">--:--:--</div><div id="local">เวลาไทย --:--:--</div><span id="date">&nbsp;</span></div>

@@ -130,7 +130,7 @@ void status(){
   }
   char json[768];
   bool fresh=ggaAt&&now-ggaAt<3000000;
-  snprintf(json,sizeof(json),R"({"version":"0.7.0","utc":"%s","date":"%s","gps":%s,"pps":%s,"ntp":%s,"sat":%d,"hdop":"%.1f","ppsCount":%u,"ppsAge":%lld,"rmcAge":%lld,"requests":%u,"rejected":%u,"lastClient":"%s","apIP":"192.168.4.1","apClients":%d,"offset":%d,"heap":%u,"uptime":%lld})",
+  snprintf(json,sizeof(json),R"({"version":"0.7.1","utc":"%s","date":"%s","gps":%s,"pps":%s,"ntp":%s,"sat":%d,"hdop":"%.1f","ppsCount":%u,"ppsAge":%lld,"rmcAge":%lld,"requests":%u,"rejected":%u,"lastClient":"%s","apIP":"192.168.4.1","apClients":%d,"offset":%d,"heap":%u,"uptime":%lld})",
     utc,date,flag(tb.gpsOK(now)),flag(pulseOK(p,now)),flag(ready),fresh?sat:0,fresh?hdop:0,p.id,
     p.id?(now-p.us)/1000:-1LL,tb.last?(now-tb.last)/1000:-1LL,sent,rejected,client.c_str(),
     int(WiFi.softAPgetStationNum()),correction,ESP.getFreeHeap(),now/1000000);
@@ -161,7 +161,7 @@ void change(){
 void root(){web.send_P(200,"text/html; charset=utf-8",PAGE);}
 void setup(){
   Serial.begin(115200);
-  Serial.setTxTimeoutMs(0); // never stall when no PC is listening
+  Serial.setTxTimeoutMs(1); // must not be 0: HWCDC 2.0.17 underflows and hangs loop()
   pinMode(PWR,OUTPUT);pinMode(BLUE,OUTPUT);pinMode(GREEN,OUTPUT);digitalWrite(PWR,HIGH);
   nv.begin("mhztime",false);
   ap=nv.getString("apssid","MHZ-TimeSync");key=nv.getString("appass","12345678");
@@ -185,7 +185,7 @@ void setup(){
   gnss.setRxBufferSize(1024);gnss.begin(9600,SERIAL_8N1,20,21);
   configureGPS();
   pinMode(4,INPUT);attachInterrupt(4,onPulse,RISING);
-  Serial.printf("MHZ GPS TimeSync 0.7.0 AP %s UDP %d offset %+d\n",ap.c_str(),online,correction);
+  Serial.printf("MHZ GPS TimeSync 0.7.1 AP %s UDP %d offset %+d\n",ap.c_str(),online,correction);
 }
 void loop(){
   static int64_t previous=0;
