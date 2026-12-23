@@ -62,7 +62,7 @@ internal sealed class AboutForm : Form
         root.Controls.Add(brand, 0, 0);
         root.Controls.Add(new Label
         {
-            Text = $"Offline FT8 Clock Sync   •   Version {AppVersion}",
+            Text = $"GPS / NTP / FT8 Clock Sync   •   Version {AppVersion}",
             Font = new("Segoe UI", 12, FontStyle.Bold),
             AutoSize = true
         }, 0, 1);

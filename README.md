@@ -1,3 +1,5 @@
+> รุ่น 0.7.0: ดู README-v0.7-TH.md (เนื้อหาด้านล่างเป็นของ 0.5.0)
+
 # MHZ TimeSync — Offline FT8 Clock Sync
 
 Windows MVP **v0.5.0**, C# / .NET 10 / WinForms. Designed for Windows 10 22H2 x64 and Windows 11. Portable self-contained x64 release: extract the ZIP and run **MHZ.TimeSync.exe**. No separate .NET runtime installation is needed. This MVP is unsigned; Windows may show an unknown-publisher warning. Source is included for inspection and local builds.

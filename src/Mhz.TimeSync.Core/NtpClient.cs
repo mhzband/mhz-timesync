@@ -9,9 +9,9 @@ public sealed class NtpClient
 {
     public static readonly string[] Hosts = ["time1.nimt.or.th", "time2.nimt.or.th", "time3.nimt.or.th", "time.navy.mi.th", "clock.nectec.or.th"];
     private static readonly DateTime Epoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-    public async Task<NtpResult> QueryAsync(Action<string> log, CancellationToken cancellation)
+    public async Task<NtpResult> QueryAsync(Action<string> log, CancellationToken cancellation, params string[] hosts)
     {
-        foreach (string host in Hosts)
+        foreach (string host in hosts.Length > 0 ? hosts : Hosts)
         {
             cancellation.ThrowIfCancellationRequested();
             try
@@ -32,7 +32,7 @@ public sealed class NtpClient
             catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException or ArgumentException)
             { cancellation.ThrowIfCancellationRequested(); log($"{host}: {ex.Message}"); }
         }
-        throw new IOException("All Thailand NTP servers unavailable; check DNS / outbound UDP 123.");
+        throw new IOException("No NTP server answered; check DNS / network / outbound UDP 123.");
     }
     private static async Task<NtpResult> QueryOne(string host, CancellationToken token)
     {

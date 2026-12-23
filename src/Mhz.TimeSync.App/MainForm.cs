@@ -5,12 +5,12 @@ using Mhz.TimeSync.Core;
 
 namespace Mhz.TimeSync.App;
 
-public sealed class MainForm : Form
+public sealed partial class MainForm : Form
 {
     private readonly Color ink = Color.FromArgb(27, 44, 61), teal = Color.FromArgb(0, 112, 112);
     private readonly Label offset = new(), source = new(), grade = new(), stats = new(), wsjt = new(), ntpStatus = new(), privilege = new();
-    private readonly FlowLayoutPanel mode = new() { Width = 410, Height = 34, WrapContents = false };
-    private readonly RadioButton autoMode = new() { Text = "AUTO", AutoSize = true }, ntpMode = new() { Text = "NTP Thailand", AutoSize = true }, offlineMode = new() { Text = "Offline FT8", AutoSize = true };
+    private readonly FlowLayoutPanel mode = new() { Width = 500, Height = 34, WrapContents = false };
+    private readonly RadioButton autoMode = new() { Text = "AUTO", AutoSize = true }, ntpMode = new() { Text = "NTP Thailand", AutoSize = true }, offlineMode = new() { Text = "Offline FT8", AutoSize = true }, gpsMode = new() { Text = "GPS box", AutoSize = true };
     private readonly Button measure = new() { Text = "Measure NTP", AutoSize = true }, correct = new() { Text = "Sync Now / Correct Clock", AutoSize = true };
     private readonly CheckBox auto = new() { Text = "Auto Correct (off by default)", AutoSize = true };
     private readonly TextBox log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.FromArgb(245, 248, 250) };
@@ -38,15 +38,15 @@ public sealed class MainForm : Form
     private string bindError = "";
     private readonly Queue<string> lines = new();
     private readonly Font readyFont = new("Segoe UI", 31, FontStyle.Bold), waitingFont = new("Segoe UI", 21, FontStyle.Bold);
-    private string SelectedMode => offlineMode.Checked ? "Offline FT8" : ntpMode.Checked ? "NTP Thailand" : "AUTO";
+    private string SelectedMode => gpsMode.Checked ? "GPS box" : offlineMode.Checked ? "Offline FT8" : ntpMode.Checked ? "NTP Thailand" : "AUTO";
     public MainForm()
     {
-        Text = "MHZ TimeSync — Offline FT8 Clock Sync"; Size = new(1040, 700); MinimumSize = new(820, 600);
+        Text = "MHZ TimeSync — GPS / NTP / FT8 Clock Sync"; Size = new(1040, 700); MinimumSize = new(820, 600);
         StartPosition = FormStartPosition.CenterScreen; BackColor = Color.FromArgb(239, 244, 247);
         Font = new("Segoe UI", 9.5f); ForeColor = ink; AutoScaleMode = AutoScaleMode.Dpi; AutoScroll = true;
         Icon = BrandAssets.AppIcon;
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(16, 12, 16, 12), ColumnCount = 1, RowCount = 11 };
-        foreach (float h in new[] { 52f, 27f, 40f, 58f, 32f, 66f, 44f, 32f, 64f }) root.RowStyles.Add(new(SizeType.Absolute, h));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(16, 12, 16, 12), ColumnCount = 1, RowCount = 12 };
+        foreach (float h in new[] { 52f, 27f, 40f, 36f, 58f, 32f, 66f, 44f, 32f, 64f }) root.RowStyles.Add(new(SizeType.Absolute, h));
         root.RowStyles.Add(new(SizeType.Percent, 65)); root.RowStyles.Add(new(SizeType.Percent, 35));
         Controls.Add(root);
         var header = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
@@ -55,20 +55,21 @@ public sealed class MainForm : Form
         var about = new Button { Text = "About / เกี่ยวกับ", AutoSize = true, Margin = new(8, 8, 0, 0) };
         header.Controls.Add(brand); header.Controls.Add(new Label { Text = "MHZ TimeSync", Font = new("Segoe UI", 23, FontStyle.Bold), AutoSize = true, ForeColor = teal, Margin = new(0, 4, 0, 0) }); header.Controls.Add(hide); header.Controls.Add(about); root.Controls.Add(header, 0, 0);
         var subtitle = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        subtitle.Controls.Add(new Label { Text = $"OFFLINE FT8 CLOCK SYNC   /   v{AboutForm.AppVersion}   /   Windows 10 & 11   |   Credit:", AutoSize = true });
+        subtitle.Controls.Add(new Label { Text = $"GPS / NTP / FT8 CLOCK SYNC   /   v{AboutForm.AppVersion}   /   Windows 10 & 11   |   Credit:", AutoSize = true });
         var credit = new LinkLabel { Text = "HS9XKG : https://mhz.band", AutoSize = true };
         credit.LinkClicked += (_, _) => { try { Process.Start(new ProcessStartInfo(AboutForm.WebsiteUrl) { UseShellExecute = true }); } catch (Exception ex) { Log($"Cannot open website: {ex.Message}"); } };
         subtitle.Controls.Add(credit); root.Controls.Add(subtitle, 0, 1);
         var trayMenu = new ContextMenuStrip(); trayMenu.Items.Add("Show MHZ TimeSync", null, (_, _) => RestoreWindow()); trayMenu.Items.Add("Exit", null, (_, _) => Close());
         tray.ContextMenuStrip = trayMenu; tray.DoubleClick += (_, _) => RestoreWindow(); hide.Click += (_, _) => HideToTray();
         about.Click += (_, _) => { using var dialog = new AboutForm(); dialog.ShowDialog(this); };
-        mode.Controls.AddRange([autoMode, ntpMode, offlineMode]); autoMode.Checked = true;
+        mode.Controls.AddRange([autoMode, gpsMode, ntpMode, offlineMode]); autoMode.Checked = true;
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false }; controls.Controls.AddRange([mode, measure, correct]); root.Controls.Add(controls, 0, 2);
-        offset.Font = readyFont; offset.ForeColor = teal; offset.Dock = DockStyle.Fill; root.Controls.Add(offset, 0, 3);
-        var src = new FlowLayoutPanel { Dock = DockStyle.Fill }; source.AutoSize = true; grade.AutoSize = true; grade.Font = new(Font, FontStyle.Bold); src.Controls.AddRange([source, grade]); root.Controls.Add(src, 0, 4);
-        stats.Dock = DockStyle.Fill; root.Controls.Add(stats, 0, 5);
-        var state = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 }; wsjt.Dock = ntpStatus.Dock = DockStyle.Fill; state.Controls.Add(wsjt); state.Controls.Add(ntpStatus); root.Controls.Add(state, 0, 6);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false }; privilege.AutoSize = true; actions.Controls.AddRange([auto, privilege]); root.Controls.Add(actions, 0, 7);
+        root.Controls.Add(BuildLinkRow(), 0, 3);
+        offset.Font = readyFont; offset.ForeColor = teal; offset.Dock = DockStyle.Fill; root.Controls.Add(offset, 0, 4);
+        var src = new FlowLayoutPanel { Dock = DockStyle.Fill }; source.AutoSize = true; grade.AutoSize = true; grade.Font = new(Font, FontStyle.Bold); src.Controls.AddRange([source, grade]); root.Controls.Add(src, 0, 5);
+        stats.Dock = DockStyle.Fill; root.Controls.Add(stats, 0, 6);
+        var state = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 }; wsjt.Dock = ntpStatus.Dock = DockStyle.Fill; state.Controls.Add(wsjt); state.Controls.Add(ntpStatus); root.Controls.Add(state, 0, 7);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false }; privilege.AutoSize = true; actions.Controls.AddRange([auto, privilege]); root.Controls.Add(actions, 0, 8);
         foreach (string c in new[] { "SNR", "DT (s)", "Mode", "Message", "Filter" }) grid.Columns.Add(c, c);
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false;
         stationMenu.Items.Add(syncStation); grid.ContextMenuStrip = stationMenu;
@@ -97,29 +98,30 @@ public sealed class MainForm : Form
         selection.RowStyles.Add(new(SizeType.Absolute, 34)); selection.RowStyles.Add(new(SizeType.Percent, 100));
         var stationControls = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         stationControls.Controls.AddRange([new Label { Text = "FT8 references:", AutoSize = true }, stationInput, applyStations, allStations]);
-        selection.Controls.Add(stationControls, 0, 0); selection.Controls.Add(stationSummary, 0, 1); root.Controls.Add(selection, 0, 8);
+        selection.Controls.Add(stationControls, 0, 0); selection.Controls.Add(stationSummary, 0, 1); root.Controls.Add(selection, 0, 9);
         applyStations.Click += (_, _) => ApplyStationSelection();
         allStations.Click += (_, _) => { consensus.SelectStations(null); stationInput.Clear(); auto.Checked = false; ResetSamples(); Log("FT8 references: all stations. Fresh samples required."); RefreshView(); };
-        grid.Columns[3].FillWeight = 260; grid.Columns[4].FillWeight = 240; root.Controls.Add(grid, 0, 9);
-        var debug = new GroupBox { Text = "Log / debug (last 100 events)", Dock = DockStyle.Fill }; debug.Controls.Add(log); root.Controls.Add(debug, 0, 10);
+        grid.Columns[3].FillWeight = 260; grid.Columns[4].FillWeight = 240; root.Controls.Add(grid, 0, 10);
+        var debug = new GroupBox { Text = "Log / debug (last 100 events)", Dock = DockStyle.Fill }; debug.Controls.Add(log); root.Controls.Add(debug, 0, 11);
         measure.Click += async (_, _) => await Probe();
         correct.Click += async (_, _) => await Correct(false);
-        foreach (var option in new[] { autoMode, ntpMode, offlineMode })
+        foreach (var option in new[] { autoMode, gpsMode, ntpMode, offlineMode })
             option.CheckedChanged += async (_, _) => { if (!option.Checked) return; auto.Checked = false; RefreshView(); if (SelectedMode != "Offline FT8") await Probe(); };
         auto.CheckedChanged += (_, _) =>
         {
             if (auto.Checked && !WindowsClock.IsAdmin) { auto.Checked = false; Log("Auto Correct requires launching this app as administrator. Manual correction uses a one-shot UAC helper."); }
-            else Log(auto.Checked ? "Auto Correct enabled for this session; high confidence, RX-safe, 0.50–1.50s, 5-minute cooldown." : "Auto Correct disabled.");
+            else Log(auto.Checked ? "Auto Correct enabled for this session; high confidence, RX-safe, up to 1.50s (from 0.10s for GPS/NTP, 0.50s for FT8), 5-minute cooldown." : "Auto Correct disabled.");
         };
-        Shown += async (_, _) => { FitToWorkingArea(); StartListener(); timer.Start(); RefreshView(); await Probe(); };
+        Shown += async (_, _) => { FitToWorkingArea(); StartListener(); OpenGps(); timer.Start(); RefreshView(); await Probe(); };
         timer.Tick += async (_, _) =>
         {
-            DetectClockStep(); RefreshView();
+            DetectClockStep(); OpenGps(); RefreshView();
+            if (Environment.TickCount64 % 5000 < 1000) await ProbeBox();
             if (SelectedMode != "Offline FT8" && Environment.TickCount64 - lastProbe > 60000) await Probe();
             if (auto.Checked) await Correct(true);
         };
         FormClosing += (_, e) => { if (correcting || confirming) { e.Cancel = true; Log("Finish or cancel the clock correction before exiting."); } };
-        FormClosed += (_, _) => { stationMenu.Dispose(); tray.Visible = false; tray.Dispose(); trayMenu.Dispose(); timer.Stop(); shutdown.Cancel(); listener?.Dispose(); timer.Dispose(); shutdown.Dispose(); };
+        FormClosed += (_, _) => { stationMenu.Dispose(); tray.Visible = false; tray.Dispose(); trayMenu.Dispose(); timer.Stop(); shutdown.Cancel(); CloseGps(); listener?.Dispose(); timer.Dispose(); shutdown.Dispose(); };
         RefreshView();
     }
     private void FitToWorkingArea()
@@ -209,23 +211,14 @@ public sealed class MainForm : Form
         lines.Enqueue($"{DateTime.Now:HH:mm:ss}  {message}"); while (lines.Count > 100) lines.Dequeue();
         log.Text = string.Join(Environment.NewLine, lines); log.SelectionStart = log.TextLength; log.ScrollToCaret();
     }
-    private void StartListener()
+    private async Task Listen(UdpClient udp, CancellationToken stop)
     {
-        try
-        {
-            listener = new UdpClient(AddressFamily.InterNetwork); listener.Client.ExclusiveAddressUse = true;
-            listener.Client.Bind(new IPEndPoint(IPAddress.Loopback, 2237));
-            Log("Listening on 127.0.0.1:2237; no radio control commands are sent."); _ = Listen();
-        }
-        catch (SocketException ex) { bindError = "Port 2237 unavailable"; listener?.Dispose(); listener = null; Log($"{bindError}: {ex.Message}. Close another UDP consumer or use its forwarding feature; then restart MHZ TimeSync."); }
-    }
-    private async Task Listen()
-    {
-        while (!shutdown.IsCancellationRequested)
+        while (!stop.IsCancellationRequested)
         {
             try
             {
-                var incoming = await listener!.ReceiveAsync(shutdown.Token);
+                var incoming = await udp.ReceiveAsync(stop);
+                if (listener != udp) break;
                 if (correcting || Environment.TickCount64 < blockedUntil) continue;
                 var p = WsjtProtocol.Parse(incoming.Buffer); long now = Environment.TickCount64;
                 if (p.Type is not (0 or 1 or 2 or 3 or 6)) continue;
@@ -267,6 +260,12 @@ public sealed class MainForm : Form
     private (double Delta, bool Ready, bool High, string Source) Choice()
     {
         long now = Environment.TickCount64;
+        if (SelectedMode is "AUTO" or "GPS box")
+        {
+            var g = GpsChoice();
+            if (g.Ready && !GpsDisagrees(g.Delta)) return (g.Delta, true, true, g.Source);
+            if (SelectedMode == "GPS box") return (0, false, false, g.Ready ? "GPS box disagrees with internet NTP · not used" : g.Source);
+        }
         if (SelectedMode != "Offline FT8" && ntp is not null && now - ntp.MeasuredAt < 60000)
             return (ntp.Correction, true, ntp.RoundTrip <= .20, $"NTP · {ntp.Host}");
         if (SelectedMode == "NTP Thailand" || (SelectedMode == "AUTO" && (!probeCompleted || probing))) return (0, false, false, "NTP · waiting");
@@ -275,7 +274,7 @@ public sealed class MainForm : Form
     private bool ReceiveSafe()
     {
         long now = Environment.TickCount64;
-        if (client is null || now - lastPacket > 60000) return SelectedMode != "Offline FT8" && Choice().Source.StartsWith("NTP");
+        if (client is null || now - lastPacket > 60000) return SelectedMode != "Offline FT8" && !Choice().Source.StartsWith("FT8");
         return status is not null && now - lastStatus < 45000 && !status.Transmitting && !status.TxEnabled;
     }
     private void RefreshView()
@@ -286,11 +285,13 @@ public sealed class MainForm : Form
         source.Text = $"Correction to add to Windows clock  |  {c.Source}   "; grade.Text = c.Ready ? CorrectionPolicy.Grade(c.Delta) : "WAITING";
         stats.Text = $"Clock Offset (local − source): {(c.Ready ? (-c.Delta).ToString("+0.000;-0.000;0.000") + " s" : "—")}   |   Median DT: {(e.Count > 0 ? e.MedianDt.ToString("+0.000;-0.000;0.000") : "—")} s   |   Spread: {e.Spread:F3} s\r\nSamples: {e.Count}/30   Valid: {e.Valid}   Rejected (MAD): {e.Rejected}   Stations: {e.Stations}   Slots: {e.Slots}   FT8 confidence: {e.Confidence}\r\nFT8 is estimated relative alignment, including radio/audio delay. It cannot establish the UTC date or minute.";
         bool connected = Environment.TickCount64 - lastPacket < 60000;
-        wsjt.Text = $"WSJT-X: {(bindError.Length > 0 ? bindError : connected ? $"{client} · connected" : "waiting on 127.0.0.1:2237")}   |   {(status is null ? "Frequency —" : $"{status.DialHz / 1e6:F6} MHz · {Band(status.DialHz)} · {status.Mode} · {(status.Transmitting ? "TRANSMITTING" : status.TxEnabled ? "TX ENABLED" : "RX")}")}";
+        gpsStatus.Text = GpsSummary();
+        wsjt.Text = $"WSJT-X: {(bindError.Length > 0 ? bindError : connected ? $"{client} · connected" : $"waiting on {settings.Udp}")}   |   {(status is null ? "Frequency —" : $"{status.DialHz / 1e6:F6} MHz · {Band(status.DialHz)} · {status.Mode} · {(status.Transmitting ? "TRANSMITTING" : status.TxEnabled ? "TX ENABLED" : "RX")}")}";
         if (!probing) ntpStatus.Text = ntp is null ? "NTP: unavailable / not measured" : $"NTP: {ntp.Host} · RTT {ntp.RoundTrip * 1000:F0} ms · age {(Environment.TickCount64 - ntp.MeasuredAt) / 1000}s (expires at 60s)";
         privilege.Text = WindowsClock.IsAdmin ? "Administrator · Auto available" : "Standard user · manual correction requests UAC";
         correct.Enabled = c.Ready && ReceiveSafe() && !correcting && !confirming && !probing && Environment.TickCount64 >= blockedUntil;
         measure.Enabled = !probing && !correcting && !confirming; mode.Enabled = !correcting && !confirming;
+        gpsPort.Enabled = udpInput.Enabled = applyLinks.Enabled = !correcting && !confirming;
         applyStations.Enabled = allStations.Enabled = stationInput.Enabled = auto.Enabled = !correcting && !confirming;
         stationSummary.Text = $"Active: {consensus.Selection} (consensus ≥4 stations / 20 samples)  |  Single station: right-click a decode.";
     }
@@ -299,7 +300,8 @@ public sealed class MainForm : Form
         if (correcting || confirming || probing || Environment.TickCount64 < blockedUntil) return;
         DetectClockStep(); var c = Choice();
         if (!c.Ready || !ReceiveSafe()) return;
-        if (automatic && !CorrectionPolicy.AutoAllowed(c.Delta, c.Ready, c.High, ReceiveSafe(), Environment.TickCount64, lastCorrection)) return;
+        if (automatic && !CorrectionPolicy.AutoAllowed(c.Delta, c.Ready, c.High, ReceiveSafe(), Environment.TickCount64, lastCorrection, c.Source.StartsWith("FT8") ? .50 : .10)) return;
+        if (automatic && client is null && DigitalAppRunning()) return;
         if (!automatic)
         {
             var approved = c;
@@ -327,7 +329,7 @@ public sealed class MainForm : Form
         finally { correcting = false; previousTick = Environment.TickCount64; previousUtc = DateTime.UtcNow; RefreshView(); }
     }
     private void InvalidateMeasurements()
-    { ResetSamples(); ntp = null; probeCompleted = false; lastProbe = -1000000; }
+    { ResetSamples(); gps.Clear(); boxNtp = null; ntp = null; probeCompleted = false; lastProbe = -1000000; }
     private void DetectClockStep()
     {
         long now = Environment.TickCount64; DateTime utc = DateTime.UtcNow;

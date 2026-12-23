@@ -35,6 +35,26 @@ if (args.Contains("--ntp"))
     catch (IOException ex) { Console.WriteLine(ex.Message); Environment.ExitCode = 1; }
     return;
 }
+Test("GPS box sentence, checksum and offset", () =>
+{
+    // Exactly what the firmware host test prints.
+    const string text = "$MHZT,1,0,1798761599123456,1,9*2B\r";
+    var line = GpsBox.Parse(text)!; Check(line.Ready && !line.Uart && line.Satellites == 9);
+    Check(GpsBox.Parse(text.Replace("123456", "123457")) is null && GpsBox.Parse("$GNRMC,1*00") is null);
+    var box = new GpsBox();
+    DateTime pc = DateTime.UnixEpoch.AddTicks(line.UtcMicros * 10).AddSeconds(-.4);
+    for (int i = 0; i < 4; i++) box.Add(line, text.Length, pc, 1000 * i);
+    Check(!box.Get(3000).Ready);
+    box.Add(line, text.Length, pc, 4000);
+    Check(box.Get(4000).Ready); Near(box.Get(4000).Correction, .4);
+    Check(!box.Get(8000).Ready);
+    box.Add(line with { Ready = false }, text.Length, pc, 9000); Check(box.Get(9000).Samples == 0);
+});
+Test("Auto threshold is lower for GPS/NTP", () =>
+{
+    Check(CorrectionPolicy.AutoAllowed(.2, true, true, true, 900000, 0, .1));
+    Check(!CorrectionPolicy.AutoAllowed(.2, true, true, true, 900000, 0));
+});
 Test("Big-endian Decode and double DT", () => { var d = (Decode)WsjtProtocol.Parse(Packet(D(1, 2, -.73))); Near(d.Dt, -.73); Check(d.Snr == -12 && d.Message == "CQ K1ABC FN42" && d.TimeMs == 30000); });
 Test("Status frequency, mode and TX interlock fields", () =>
 {

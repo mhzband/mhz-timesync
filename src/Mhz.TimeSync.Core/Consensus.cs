@@ -70,6 +70,6 @@ public static class CorrectionPolicy
 {
     public static string Grade(double seconds) => Math.Abs(seconds) switch
     { < .20 => "GOOD", < .50 => "OPTIONAL", <= 1.50 => "SYNC RECOMMENDED", _ => "WARNING — large offset" };
-    public static bool AutoAllowed(double correction, bool ready, bool high, bool receiveSafe, long now, long lastCorrection)
-        => ready && high && receiveSafe && Math.Abs(correction) is >= .50 and <= 1.50 && now - lastCorrection >= 300000;
+    public static bool AutoAllowed(double correction, bool ready, bool high, bool receiveSafe, long now, long lastCorrection, double minimum = .50)
+        => ready && high && receiveSafe && Math.Abs(correction) >= minimum && Math.Abs(correction) <= 1.50 && now - lastCorrection >= 300000;
 }

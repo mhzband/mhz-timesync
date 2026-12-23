@@ -3,3 +3,7 @@
 .vs/
 artifacts/
 *.user
+
+!firmware/bin/
+!firmware/bin/**
+firmware/.pio/
